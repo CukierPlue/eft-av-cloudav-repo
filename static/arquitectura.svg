@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1040" viewBox="0 0 1600 1040" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#232f3e"/></marker>
+    <marker id="arb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b48cc"/></marker>
+    <marker id="arg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7aa116"/></marker>
+  </defs>
+  <rect width="1600" height="1040" fill="#ffffff"/>
+  <text x="40" y="44" font-size="26" font-weight="700" fill="#232f3e">Arquitectura 3 capas en AWS · Proyecto CloudAV (Amanda Valenzuela · AV)</text>
+  <text x="40" y="72" font-size="15" fill="#5b6876">Región us-east-1 · Recursos con sufijo -AV · Flujo: Usuario → IGW → ALB → EC2 (ASG) → RDS Multi-AZ · Estáticos desde S3</text>
+
+  <!-- Usuario -->
+  <rect x="40" y="430" width="150" height="110" rx="10" fill="#f4f6f9" stroke="#232f3e" stroke-width="2"/>
+  <circle cx="115" cy="465" r="16" fill="#232f3e"/><path d="M85 515 q30 -40 60 0" fill="#232f3e"/>
+  <text x="115" y="532" font-size="15" text-anchor="middle" font-weight="700" fill="#232f3e">Usuarios</text>
+  <text x="115" y="560" font-size="13" text-anchor="middle" fill="#5b6876">Internet (HTTP)</text>
+
+  <!-- Region -->
+  <rect x="240" y="100" width="1110" height="870" rx="6" fill="none" stroke="#00a4a6" stroke-width="2" stroke-dasharray="8 5"/>
+  <text x="258" y="126" font-size="16" font-weight="700" fill="#00a4a6">Región AWS us-east-1 (N. Virginia)</text>
+
+  <!-- VPC -->
+  <rect x="280" y="145" width="1040" height="800" rx="6" fill="#f7fbf2" stroke="#7aa116" stroke-width="3"/>
+  <text x="300" y="173" font-size="17" font-weight="700" fill="#4d6b0a">VPC-AV · 10.0.0.0/16</text>
+
+  <!-- IGW -->
+  <rect x="215" y="455" width="90" height="60" rx="8" fill="#8c4fff" />
+  <text x="260" y="482" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">IGW-AV</text>
+  <text x="260" y="500" font-size="11" fill="#fff" text-anchor="middle">Internet GW</text>
+
+  <!-- ALB -->
+  <rect x="340" y="420" width="150" height="130" rx="10" fill="#8c4fff"/>
+  <text x="415" y="460" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">ALB-AV</text>
+  <text x="415" y="482" font-size="12" fill="#fff" text-anchor="middle">Application LB</text>
+  <text x="415" y="500" font-size="12" fill="#fff" text-anchor="middle">HTTP :80 · 2 AZs</text>
+  <text x="415" y="518" font-size="12" fill="#fff" text-anchor="middle">TG-AV /health.php</text>
+  <text x="415" y="538" font-size="11" fill="#e9ddff" text-anchor="middle">SG-ALB-AV</text>
+
+  <!-- AZ A -->
+  <rect x="530" y="190" width="380" height="735" rx="6" fill="none" stroke="#00a4a6" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="545" y="214" font-size="15" font-weight="700" fill="#00777a">Zona de disponibilidad A (us-east-1a)</text>
+  <!-- AZ B -->
+  <rect x="925" y="190" width="380" height="735" rx="6" fill="none" stroke="#00a4a6" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="940" y="214" font-size="15" font-weight="700" fill="#00777a">Zona de disponibilidad B (us-east-1b)</text>
+
+  <!-- Public subnets -->
+  <rect x="550" y="230" width="340" height="300" rx="6" fill="#e8f4dd" stroke="#7aa116" stroke-width="2"/>
+  <text x="565" y="254" font-size="14" font-weight="700" fill="#4d6b0a">Subnet-Publica-A-AV · 10.0.1.0/24</text>
+  <text x="565" y="273" font-size="12" fill="#4d6b0a">Capa web · RT-Publica-AV (0.0.0.0/0 → IGW)</text>
+  <rect x="945" y="230" width="340" height="300" rx="6" fill="#e8f4dd" stroke="#7aa116" stroke-width="2"/>
+  <text x="960" y="254" font-size="14" font-weight="700" fill="#4d6b0a">Subnet-Publica-B-AV · 10.0.2.0/24</text>
+  <text x="960" y="273" font-size="12" fill="#4d6b0a">Capa web · RT-Publica-AV (0.0.0.0/0 → IGW)</text>
+
+  <!-- ASG box spanning -->
+  <rect x="575" y="300" width="685" height="200" rx="8" fill="none" stroke="#ed7100" stroke-width="2.5" stroke-dasharray="10 6"/>
+  <text x="917" y="322" font-size="14" font-weight="700" fill="#b35400" text-anchor="middle">ASG-AV · Auto Scaling Group (mín 2 · deseado 2 · máx 4) · Target tracking CPU 50 %</text>
+
+  <!-- EC2 A -->
+  <rect x="640" y="345" width="190" height="130" rx="10" fill="#ed7100"/>
+  <text x="735" y="385" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">EC2-Web-AV</text>
+  <text x="735" y="407" font-size="12" fill="#fff" text-anchor="middle">t3.micro · Amazon Linux 2023</text>
+  <text x="735" y="425" font-size="12" fill="#fff" text-anchor="middle">Apache + PHP · LT-AV</text>
+  <text x="735" y="455" font-size="11" fill="#ffe7d1" text-anchor="middle">SG-Web-AV</text>
+  <!-- EC2 B -->
+  <rect x="1005" y="345" width="190" height="130" rx="10" fill="#ed7100"/>
+  <text x="1100" y="385" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">EC2-Web-AV</text>
+  <text x="1100" y="407" font-size="12" fill="#fff" text-anchor="middle">t3.micro · Amazon Linux 2023</text>
+  <text x="1100" y="425" font-size="12" fill="#fff" text-anchor="middle">Apache + PHP · LT-AV</text>
+  <text x="1100" y="455" font-size="11" fill="#ffe7d1" text-anchor="middle">SG-Web-AV</text>
+
+  <!-- Private subnets -->
+  <rect x="550" y="580" width="340" height="300" rx="6" fill="#e6eefc" stroke="#3b48cc" stroke-width="2"/>
+  <text x="565" y="604" font-size="14" font-weight="700" fill="#2a3399">Subnet-Privada-A-AV · 10.0.11.0/24</text>
+  <text x="565" y="623" font-size="12" fill="#2a3399">Capa de datos · RT-Privada-AV (solo local)</text>
+  <rect x="945" y="580" width="340" height="300" rx="6" fill="#e6eefc" stroke="#3b48cc" stroke-width="2"/>
+  <text x="960" y="604" font-size="14" font-weight="700" fill="#2a3399">Subnet-Privada-B-AV · 10.0.12.0/24</text>
+  <text x="960" y="623" font-size="12" fill="#2a3399">Capa de datos · RT-Privada-AV (solo local)</text>
+
+  <!-- RDS -->
+  <rect x="630" y="660" width="210" height="140" rx="10" fill="#3b48cc"/>
+  <text x="735" y="700" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">RDS-AV (primaria)</text>
+  <text x="735" y="722" font-size="12" fill="#fff" text-anchor="middle">MySQL · db.t3.micro</text>
+  <text x="735" y="740" font-size="12" fill="#fff" text-anchor="middle">Cifrado · backups 7 días</text>
+  <text x="735" y="780" font-size="11" fill="#dfe3ff" text-anchor="middle">SG-RDS-AV (3306 ← SG-Web)</text>
+  <rect x="995" y="660" width="210" height="140" rx="10" fill="#6f7be0"/>
+  <text x="1100" y="700" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">RDS-AV (standby)</text>
+  <text x="1100" y="722" font-size="12" fill="#fff" text-anchor="middle">Réplica síncrona</text>
+  <text x="1100" y="740" font-size="12" fill="#fff" text-anchor="middle">Failover automático</text>
+  <text x="1100" y="780" font-size="11" fill="#dfe3ff" text-anchor="middle">DBSubnetGroup-AV</text>
+  <line x1="840" y1="730" x2="993" y2="730" stroke="#3b48cc" stroke-width="3" stroke-dasharray="7 5" marker-end="url(#arb)"/>
+  <rect x="862" y="707" width="110" height="50" fill="#fff" opacity="0.9"/><text x="917" y="722" font-size="12" font-weight="700" fill="#2a3399" text-anchor="middle">Multi-AZ</text>
+  <text x="917" y="750" font-size="11" fill="#2a3399" text-anchor="middle">replicación síncrona</text>
+
+  <!-- S3 -->
+  <rect x="1380" y="420" width="190" height="140" rx="10" fill="#7aa116"/>
+  <text x="1475" y="458" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">S3-AV</text>
+  <text x="1475" y="480" font-size="12" fill="#fff" text-anchor="middle">s3-av-static-&lt;cuenta&gt;</text>
+  <text x="1475" y="498" font-size="12" fill="#fff" text-anchor="middle">/static: CSS, logo,</text>
+  <text x="1475" y="514" font-size="12" fill="#fff" text-anchor="middle">diagrama</text>
+  <text x="1475" y="540" font-size="11" fill="#eef7dc" text-anchor="middle">Versionado · SSE-S3 · HTTPS</text>
+  <text x="1475" y="580" font-size="12" fill="#4d6b0a" text-anchor="middle">Servicio regional</text>
+  <text x="1475" y="596" font-size="12" fill="#4d6b0a" text-anchor="middle">(fuera de la VPC)</text>
+
+  <!-- Arrows -->
+  <line x1="190" y1="485" x2="213" y2="485" stroke="#232f3e" stroke-width="3" marker-end="url(#ar)"/>
+  <line x1="305" y1="485" x2="338" y2="485" stroke="#232f3e" stroke-width="3" marker-end="url(#ar)"/>
+  <path d="M490 470 L560 470 L560 410 L638 410" fill="none" stroke="#232f3e" stroke-width="3" marker-end="url(#ar)"/>
+  <path d="M490 500 L600 500 L600 520 L920 520 L920 440 L1003 440" fill="none" stroke="#232f3e" stroke-width="3" marker-end="url(#ar)"/>
+  <text x="415" y="580" font-size="12" fill="#232f3e" text-anchor="middle">ALB → EC2: HTTP :80</text><text x="415" y="596" font-size="12" fill="#232f3e" text-anchor="middle">(solo desde SG-ALB)</text>
+  <line x1="735" y1="475" x2="735" y2="658" stroke="#3b48cc" stroke-width="3" marker-end="url(#arb)"/>
+  <path d="M1100 475 L1100 560 L790 560 L790 658" fill="none" stroke="#3b48cc" stroke-width="3" marker-end="url(#arb)"/>
+  <text x="725" y="648" font-size="12" fill="#2a3399" text-anchor="end">MySQL :3306</text>
+  <path d="M115 572 L115 1005 L1475 1005 L1475 622" fill="none" stroke="#7aa116" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#arg)"/>
+  <rect x="530" y="994" width="530" height="22" fill="#fff"/><text x="795" y="1010" font-size="13" fill="#4d6b0a" text-anchor="middle">El navegador descarga los estáticos (CSS, logo, imagen) por HTTPS desde S3</text>
+
+  <!-- Legend -->
+  <rect x="40" y="640" width="180" height="230" rx="8" fill="#f4f6f9" stroke="#dde3ea"/>
+  <text x="55" y="664" font-size="13" font-weight="700" fill="#232f3e">Leyenda</text>
+  <rect x="55" y="678" width="16" height="16" fill="#8c4fff"/><text x="78" y="691" font-size="12">Red / balanceo</text>
+  <rect x="55" y="704" width="16" height="16" fill="#ed7100"/><text x="78" y="717" font-size="12">Cómputo (EC2)</text>
+  <rect x="55" y="730" width="16" height="16" fill="#3b48cc"/><text x="78" y="743" font-size="12">Base de datos</text>
+  <rect x="55" y="756" width="16" height="16" fill="#7aa116"/><text x="78" y="769" font-size="12">Almacenamiento</text>
+  <rect x="55" y="782" width="16" height="16" fill="#e8f4dd" stroke="#7aa116"/><text x="78" y="795" font-size="12">Subred pública</text>
+  <rect x="55" y="808" width="16" height="16" fill="#e6eefc" stroke="#3b48cc"/><text x="78" y="821" font-size="12">Subred privada</text>
+  <line x1="55" y1="848" x2="71" y2="848" stroke="#00a4a6" stroke-width="2" stroke-dasharray="4 3"/><text x="78" y="852" font-size="12">Zona de disp.</text>
+</svg>

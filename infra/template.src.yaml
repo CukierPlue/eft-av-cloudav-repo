@@ -1,0 +1,359 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  EFT CCY0010 Soluciones Cloud - Amanda Valenzuela (AV).
+  Sitio web en arquitectura de 3 capas: VPC en 2 AZs, ALB + Auto Scaling Group (EC2),
+  RDS MySQL Multi-AZ en subredes privadas y bucket S3 para recursos estaticos.
+
+Parameters:
+  Iniciales:
+    Type: String
+    Default: AV
+    Description: Iniciales de nombre y primer apellido para los Name Tags
+  DBPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    AllowedPattern: '[a-zA-Z0-9]+'
+    Description: Clave del usuario maestro de RDS (solo letras y numeros)
+  AdminCidr:
+    Type: String
+    Default: 0.0.0.0/32
+    Description: IP publica del administrador (x.x.x.x/32) autorizada para SSH a la capa web
+  KeyName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Default: vockey
+  InstanceType:
+    Type: String
+    Default: t3.micro
+    AllowedValues: [t2.micro, t3.micro, t3.small]
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+  # ---------------------------------------------------------------- RED
+  VPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: !Sub 'VPC-${Iniciales}'}]
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{Key: Name, Value: !Sub 'IGW-${Iniciales}'}]
+
+  IGWAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref VPC
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: true
+      Tags: [{Key: Name, Value: !Sub 'Subnet-Publica-A-${Iniciales}'}, {Key: Capa, Value: Web}]
+
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      MapPublicIpOnLaunch: true
+      Tags: [{Key: Name, Value: !Sub 'Subnet-Publica-B-${Iniciales}'}, {Key: Capa, Value: Web}]
+
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.11.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags: [{Key: Name, Value: !Sub 'Subnet-Privada-A-${Iniciales}'}, {Key: Capa, Value: Datos}]
+
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.12.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      Tags: [{Key: Name, Value: !Sub 'Subnet-Privada-B-${Iniciales}'}, {Key: Capa, Value: Datos}]
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+      Tags: [{Key: Name, Value: !Sub 'RT-Publica-${Iniciales}'}]
+
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: IGWAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetARouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicSubnetA, RouteTableId: !Ref PublicRouteTable}
+
+  PublicSubnetBRouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PublicSubnetB, RouteTableId: !Ref PublicRouteTable}
+
+  # Tabla privada: solo ruta local (10.0.0.0/16). La capa de datos no tiene salida a Internet.
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+      Tags: [{Key: Name, Value: !Sub 'RT-Privada-${Iniciales}'}]
+
+  PrivateSubnetARouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PrivateSubnetA, RouteTableId: !Ref PrivateRouteTable}
+
+  PrivateSubnetBRouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref PrivateSubnetB, RouteTableId: !Ref PrivateRouteTable}
+
+  # ---------------------------------------------------------------- SEGURIDAD (menor privilegio)
+  ALBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub 'ALB-SG-${Iniciales}'
+      GroupDescription: HTTP publico hacia el ALB
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP desde Internet}
+      Tags: [{Key: Name, Value: !Sub 'SG-ALB-${Iniciales}'}]
+
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub 'Web-SG-${Iniciales}'
+      GroupDescription: Capa web - HTTP solo desde el ALB, SSH solo desde la IP del administrador
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, SourceSecurityGroupId: !Ref ALBSecurityGroup, Description: HTTP solo desde SG-ALB}
+        - {IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref AdminCidr, Description: SSH solo IP administrador}
+      Tags: [{Key: Name, Value: !Sub 'SG-Web-${Iniciales}'}]
+
+  DBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub 'RDS-SG-${Iniciales}'
+      GroupDescription: Capa de datos - MySQL solo desde la capa web
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 3306, ToPort: 3306, SourceSecurityGroupId: !Ref WebSecurityGroup, Description: MySQL solo desde SG-Web}
+      Tags: [{Key: Name, Value: !Sub 'SG-RDS-${Iniciales}'}]
+
+  # ---------------------------------------------------------------- ALMACENAMIENTO S3
+  StaticBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 's3-av-static-${AWS::AccountId}'
+      VersioningConfiguration: {Status: Enabled}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpirarVersionesAntiguas
+            Status: Enabled
+            NoncurrentVersionExpiration: {NoncurrentDays: 30}
+      Tags: [{Key: Name, Value: !Sub 'S3-${Iniciales}'}]
+
+  # Lectura publica SOLO del prefijo static/ (no se permite listar ni escribir)
+  StaticBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref StaticBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: LecturaPublicaSoloEstaticos
+            Effect: Allow
+            Principal: '*'
+            Action: s3:GetObject
+            Resource: !Sub '${StaticBucket.Arn}/static/*'
+          - Sid: SoloHTTPS
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt StaticBucket.Arn, !Sub '${StaticBucket.Arn}/*']
+            Condition: {Bool: {'aws:SecureTransport': 'false'}}
+
+  # ---------------------------------------------------------------- BASE DE DATOS RDS
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupName: dbsubnetgroup-av
+      DBSubnetGroupDescription: Subredes privadas de la capa de datos (2 AZs)
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+      Tags: [{Key: Name, Value: !Sub 'DBSubnetGroup-${Iniciales}'}]
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      DBInstanceIdentifier: rds-av
+      Engine: mysql
+      DBInstanceClass: db.t3.micro
+      AllocatedStorage: '20'
+      StorageType: gp2
+      StorageEncrypted: true
+      MultiAZ: true
+      DBName: appdb
+      MasterUsername: admin
+      MasterUserPassword: !Ref DBPassword
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      VPCSecurityGroups: [!Ref DBSecurityGroup]
+      PubliclyAccessible: false
+      BackupRetentionPeriod: 7
+      PreferredBackupWindow: '06:00-07:00'
+      PreferredMaintenanceWindow: 'sun:07:30-sun:08:30'
+      CopyTagsToSnapshot: true
+      AutoMinorVersionUpgrade: true
+      DeletionProtection: false
+      Tags: [{Key: Name, Value: !Sub 'RDS-${Iniciales}'}]
+
+  # ---------------------------------------------------------------- COMPUTO Y ESCALABILIDAD
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Sub 'LT-${Iniciales}'
+      TagSpecifications:
+        - ResourceType: launch-template
+          Tags: [{Key: Name, Value: !Sub 'LT-${Iniciales}'}]
+      LaunchTemplateData:
+        ImageId: !Ref LatestAmiId
+        InstanceType: !Ref InstanceType
+        KeyName: !Ref KeyName
+        IamInstanceProfile: {Name: LabInstanceProfile}
+        SecurityGroupIds: [!Ref WebSecurityGroup]
+        MetadataOptions: {HttpTokens: required, HttpEndpoint: enabled}
+        TagSpecifications:
+          - ResourceType: instance
+            Tags: [{Key: Name, Value: !Sub 'EC2-Web-${Iniciales}'}]
+          - ResourceType: volume
+            Tags: [{Key: Name, Value: !Sub 'EBS-Web-${Iniciales}'}]
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -euxo pipefail
+            dnf -y install httpd php php-mysqlnd php-pdo
+            systemctl enable httpd
+            cat > /var/www/html/config.php <<'CFGEOF'
+            <?php
+            define('DB_HOST', '${Database.Endpoint.Address}');
+            define('DB_NAME', 'appdb');
+            define('DB_USER', 'admin');
+            define('DB_PASS', '${DBPassword}');
+            define('STATIC_URL', 'https://${StaticBucket.RegionalDomainName}/static');
+            CFGEOF
+            chmod 640 /var/www/html/config.php
+            chown root:apache /var/www/html/config.php
+            cat > /var/www/html/index.php <<'APPEOF'
+            __INDEX_PHP__
+            APPEOF
+            cat > /var/www/html/health.php <<'HEALTHEOF'
+            __HEALTH_PHP__
+            HEALTHEOF
+            rm -f /var/www/html/index.html
+            systemctl restart httpd
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub 'TG-${Iniciales}'
+      VpcId: !Ref VPC
+      Protocol: HTTP
+      Port: 80
+      TargetType: instance
+      HealthCheckProtocol: HTTP
+      HealthCheckPath: /health.php
+      HealthCheckIntervalSeconds: 15
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      Matcher: {HttpCode: '200'}
+      TargetGroupAttributes:
+        - {Key: deregistration_delay.timeout_seconds, Value: '30'}
+        - {Key: load_balancing.algorithm.type, Value: round_robin}
+      Tags: [{Key: Name, Value: !Sub 'TG-${Iniciales}'}]
+
+  ApplicationLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub 'ALB-${Iniciales}'
+      Scheme: internet-facing
+      Type: application
+      Subnets: [!Ref PublicSubnetA, !Ref PublicSubnetB]
+      SecurityGroups: [!Ref ALBSecurityGroup]
+      LoadBalancerAttributes:
+        - {Key: load_balancing.cross_zone.enabled, Value: 'true'}
+      Tags: [{Key: Name, Value: !Sub 'ALB-${Iniciales}'}]
+
+  HTTPListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref ApplicationLoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions: [{Type: forward, TargetGroupArn: !Ref TargetGroup}]
+
+  AutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: [PublicDefaultRoute, HTTPListener]
+    Properties:
+      AutoScalingGroupName: !Sub 'ASG-${Iniciales}'
+      VPCZoneIdentifier: [!Ref PublicSubnetA, !Ref PublicSubnetB]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      MinSize: '2'
+      DesiredCapacity: '2'
+      MaxSize: '4'
+      TargetGroupARNs: [!Ref TargetGroup]
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 180
+      Tags:
+        - {Key: Name, Value: !Sub 'EC2-Web-${Iniciales}', PropagateAtLaunch: true}
+        - {Key: ASG, Value: !Sub 'ASG-${Iniciales}', PropagateAtLaunch: true}
+
+  CPUTargetTrackingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref AutoScalingGroup
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification: {PredefinedMetricType: ASGAverageCPUUtilization}
+        TargetValue: 50
+
+Outputs:
+  SitioWebURL:
+    Description: URL publica del sitio (DNS del ALB)
+    Value: !Sub 'http://${ApplicationLoadBalancer.DNSName}'
+  BucketEstaticos:
+    Value: !Ref StaticBucket
+  URLEstaticos:
+    Value: !Sub 'https://${StaticBucket.RegionalDomainName}/static'
+  EndpointRDS:
+    Value: !GetAtt Database.Endpoint.Address
+  VPCId:
+    Value: !Ref VPC
